@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<meta name="description" content="Personal IRCTC booking countdown companion">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<title>IRCTC Booking Companion</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:#f3f6fc;font-family:Arial,sans-serif;padding:20px}
+header{margin:8px 0 22px}
+h1{font-size:25px;margin:0 0 7px}
+.sub{color:#aab6ca;font-size:14px}
+.card{background:#1d293b;border:1px solid #34445d;border-radius:16px;padding:18px;margin:16px 0}
+.direction{font-size:12px;color:#9eb4d5;text-transform:uppercase;letter-spacing:1px}
+h2{font-size:19px;margin:8px 0}
+.train{color:#c5d2e6;font-size:14px;line-height:1.6}
+.countdown{font-size:30px;font-weight:bold;color:#70d6b1;margin:17px 0 5px;font-variant-numeric:tabular-nums}
+.small{font-size:13px;color:#b6c3d7;line-height:1.6}
+.date{font-size:15px;margin:12px 0 4px}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+button{border:0;border-radius:9px;padding:12px 14px;font-weight:bold;font-size:14px;cursor:pointer}
+.remind{background:#70d6b1;color:#10251f}
+.irctc{background:#344b6c;color:white}
+.install{background:#f0c36b;color:#2b210b;display:none}
+.status{margin-top:12px;color:#9fb0c8;font-size:12px;line-height:1.5}
+footer{color:#91a0b6;font-size:12px;line-height:1.6;margin-top:24px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+<h1>IRCTC Booking Companion</h1>
+<div class="sub">Your next reservation openings at a glance</div>
+<div class="actions">
+<button class="install" id="installButton">Install app</button>
+</div>
+<div class="status" id="appStatus">Booking companion ready.</div>
+</header>
+
+<div id="friday" class="card"></div>
+<div id="sunday" class="card"></div>
+
+<footer>
+Booking dates are estimated using a 60-day advance reservation window and 8:00 AM IST.
+Check IRCTC for applicable rules and train-specific exceptions. This app does not book tickets
+or guarantee seat availability. Calendar reminders are created separately in Google Calendar.
+</footer>
+
+<script>
+const DAY = 86400000;
+const IRCTC_APP = "intent://www.irctc.co.in/nget/train-search#Intent;scheme=https;package=cris.org.in.prs.ima;end";
+const IRCTC_WEB = "https://www.irctc.co.in/nget/train-search";
+
+const journeys = [
+ {id:"friday",weekday:5,direction:"Friday · Outbound",
+  route:"Bengaluru → Palakkad Junction",primary:"16526 Island Express",
+  alternatives:"16527 Yesvantpur–Kannur Express · 16320 Humsafar",
+  className:"Sleeper (SL) · 1 passenger"},
+ {id:"sunday",weekday:0,direction:"Sunday · Return",
+  route:"Palakkad Junction → Bengaluru",
+  primary:"12683 Ernakulam–SMVT Bengaluru Express",
+  alternatives:"16528 Kannur–Yesvantpur Express",
+  className:"Sleeper (SL) · 1 passenger"}
+];
+
+function istCalendarToday(){
+ const shifted=new Date(Date.now()+330*60000);
+ return Date.UTC(shifted.getUTCFullYear(),shifted.getUTCMonth(),shifted.getUTCDate());
+}
+function dateLabel(ms){
+ return new Intl.DateTimeFormat("en-IN",{timeZone:"UTC",weekday:"long",day:"2-digit",month:"long",year:"numeric"}).format(new Date(ms));
+}
+function dateTimeLabel(ms){
+ return new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:true}).format(new Date(ms));
+}
+function getNextBooking(weekday){
+ const today=istCalendarToday();
+ for(let i=0;i<430;i++){
+  const travel=today+i*DAY;
+  if(new Date(travel).getUTCDay()!==weekday) continue;
+  const openingDate=travel-60*DAY;
+  const openingInstant=openingDate+150*60000; // 8:00 AM IST
+  if(openingInstant>Date.now()) return {travel,opening:openingInstant};
+ }
+ return null;
+}
+function countdown(ms){
+ let s=Math.max(0,Math.floor((ms-Date.now())/1000));
+ const d=Math.floor(s/86400);s%=86400;
+ const h=Math.floor(s/3600);s%=3600;
+ const m=Math.floor(s/60);const sec=s%60;
+ return `${d}d ${String(h).padStart(2,"0")}h ${String(m).padStart(2,"0")}m ${String(sec).padStart(2,"0")}s`;
+}
+function calendarReminder(item,opening,travel){
+ const start=new Date(opening).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
+ const end=new Date(opening+10*60000).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
+ const title=encodeURIComponent("IRCTC Booking – "+item.direction);
+ const details=encodeURIComponent(item.route+"\nTravel date: "+dateLabel(travel)+
+  "\nPrimary train: "+item.primary+"\nClass: "+item.className+
+  "\nComplete booking manually in the official IRCTC app.");
+ const url="https://calendar.google.com/calendar/render?action=TEMPLATE&text="+title+
+  "&dates="+start+"/"+end+"&details="+details;
+ window.open(url,"_blank");
+}
+function openIRCTC(){
+ window.location.href=IRCTC_APP;
+}
+function render(item){
+ const result=getNextBooking(item.weekday);
+ const el=document.getElementById(item.id);
+ if(!result){el.textContent="Unable to calculate the next booking.";return;}
+ el.innerHTML=`
+ <div class="direction">${item.direction}</div>
+ <h2>${item.route}</h2>
+ <div class="train"><b>${item.primary}</b><br>
+ Alternatives: ${item.alternatives}<br>${item.className}</div>
+ <div class="date"><b>Next journey:</b> ${dateLabel(result.travel)}</div>
+ <div class="small">Booking opens: ${dateTimeLabel(result.opening)}</div>
+ <div class="countdown">${countdown(result.opening)}</div>
+ <div class="small">Time remaining until booking opens</div>
+ <div class="actions">
+ <button class="remind" id="${item.id}Reminder">Add reminder</button>
+ <button class="irctc" onclick="openIRCTC()">Open IRCTC</button>
+ </div>`;
+ document.getElementById(item.id+"Reminder").addEventListener("click",()=>{
+  calendarReminder(item,result.opening,result.travel);
+ });
+}
+function update(){journeys.forEach(render);}
+update();
+setInterval(update,1000);
+
+// Register offline support.
+if("serviceWorker" in navigator){
+ window.addEventListener("load",()=>{
+  navigator.serviceWorker.register("./service-worker.js")
+   .then(()=>document.getElementById("appStatus").textContent="App ready. Offline support is enabled after the first successful load.")
+   .catch(()=>document.getElementById("appStatus").textContent="App is running; offline setup could not be completed in this browser."));
+ }
+}
+
+// Show the native install prompt when the browser supports it.
+let deferredInstallPrompt=null;
+const installButton=document.getElementById("installButton");
+window.addEventListener("beforeinstallprompt",(event)=>{
+ event.preventDefault();
+ deferredInstallPrompt=event;
+ installButton.style.display="inline-block";
+});
+installButton.addEventListener("click",async()=>{
+ if(!deferredInstallPrompt) return;
+ deferredInstallPrompt.prompt();
+ await deferredInstallPrompt.userChoice;
+ deferredInstallPrompt=null;
+ installButton.style.display="none";
+});
+window.addEventListener("appinstalled",()=>{
+ installButton.style.display="none";
+ document.getElementById("appStatus").textContent="App installed successfully.";
+});
+</script>
+</body>
+</html>

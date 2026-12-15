@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "IRCTC Booking Companion",
+  "short_name": "IRCTC Buddy",
+  "description": "Countdowns and reminders for recurring IRCTC bookings.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101827",
+  "theme_color": "#101827",
+  "icons": [
+    {"src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}
